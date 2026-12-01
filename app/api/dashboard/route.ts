@@ -83,7 +83,7 @@ export async function GET(request: Request) {
       ? db.pool.query(
           `SELECT institution_id AS "institutionId",
                   criterion_id AS "criterionId",
-                  (ARRAY_AGG(LEAST(2, GREATEST(0, score)) ORDER BY evaluation_date DESC, updated_at DESC))[1]::float8 AS score
+                  AVG(LEAST(2, GREATEST(0, score)))::float8 AS score
              FROM daily_evaluations
             WHERE evaluation_date BETWEEN $1::date AND $2::date
             GROUP BY institution_id, criterion_id`,
@@ -155,7 +155,7 @@ export async function GET(request: Request) {
         selectedMonth,
         currentMonth: currentMonthKey,
         months,
-        accumulation: period === "monthly" ? "selected-month-average-on-100-point-scale" : "today",
+        accumulation: period === "monthly" ? "selected-month-criterion-average-on-100-point-scale" : "today-scored-criteria-only",
       },
       { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
     );
