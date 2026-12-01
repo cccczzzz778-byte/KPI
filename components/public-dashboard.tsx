@@ -36,7 +36,8 @@ import { getMonthOverride } from "@/lib/kpi-month-overrides";
 
 type Institution = { id: string; name: string; district: string; type: string; active: number; responsibleName?: string; responsiblePhone?: string };
 type Evaluation = { institutionId: string; roundDay: number; criterionId: string; score: number };
-type DashboardPayload = { institutions: Institution[]; evaluations: Evaluation[]; exclusions?: Array<{ institutionId:string; commission:CommissionKey }>; months?: Array<{ key:string; start:string; end:string }>; selectedMonth?:string; currentMonth?:string; error?: string };
+type CumulativeRow = { institutionId: string; periods: Array<{ month: string; total: number | null }>; monthsCount: number; sum: number | null; average: number | null };
+type DashboardPayload = { institutions: Institution[]; evaluations: Evaluation[]; exclusions?: Array<{ institutionId:string; commission:CommissionKey }>; cumulative?: { months: string[]; institutions: CumulativeRow[] }; months?: Array<{ key:string; start:string; end:string }>; selectedMonth?:string; currentMonth?:string; error?: string };
 type ReportPeriod = "daily" | "monthly";
 
 const KPI_MONTH_NAMES = ["","Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"];
@@ -119,6 +120,10 @@ export default function PublicDashboard() {
     () => new Map(data.evaluations.map((item) => [`${item.institutionId}:${item.roundDay}:${item.criterionId}`, Number(item.score)])),
     [data.evaluations],
   );
+  const cumulativeMap = useMemo(
+    () => new Map((data.cumulative?.institutions ?? []).map((item) => [item.institutionId, item])),
+    [data.cumulative],
+  );
   const ranking = useMemo(() => data.institutions.map((institution) => {
     const override = getMonthOverride(data.selectedMonth || selectedMonth, institution.id);
     const excludedDirections = override ? new Set<CommissionKey>(commissions.filter((commission) => override[commission.id] === null).map((commission) => commission.id)) : new Set<CommissionKey>((data.exclusions ?? []).filter((item) => item.institutionId === institution.id).map((item) => item.commission));
@@ -130,14 +135,18 @@ export default function PublicDashboard() {
     const applicableMaximum = applicable.reduce((sum, commission) => sum + getCommissionMaxScore(commission.id), 0);
     const total = applicableMaximum > 0 ? Number(((rawTotal / applicableMaximum) * 100).toFixed(1)) : 0;
     const evaluated = Boolean(override) || data.evaluations.some((item) => item.institutionId === institution.id && item.roundDay === selectedRound && criteria.some((criterion) => criterion.id === item.criterionId && !excludedDirections.has(criterion.commission)));
-    return { institution, parts, total, evaluated, applicableCount: criteria.filter((criterion) => !excludedDirections.has(criterion.commission)).length, excludedDirections: Array.from(excludedDirections) };
-  }).sort((a, b) => Number(b.evaluated) - Number(a.evaluated) || b.total - a.total || b.applicableCount - a.applicableCount || a.institution.name.localeCompare(b.institution.name, "uz")), [data, evaluationMap, selectedRound, selectedMonth]);
+    const cumulative = cumulativeMap.get(institution.id);
+    return { institution, parts, total, rawTotal: Number(rawTotal.toFixed(1)), applicableMaximum: Number(applicableMaximum.toFixed(1)), cumulative, evaluated, applicableCount: criteria.filter((criterion) => !excludedDirections.has(criterion.commission)).length, excludedDirections: Array.from(excludedDirections) };
+  }).sort((a, b) => Number(b.evaluated) - Number(a.evaluated) || b.total - a.total || b.applicableCount - a.applicableCount || a.institution.name.localeCompare(b.institution.name, "uz")), [data, evaluationMap, cumulativeMap, selectedRound, selectedMonth]);
 
   const evaluatedRows = ranking.filter((row) => row.evaluated);
   const average = evaluatedRows.length
     ? Number((evaluatedRows.reduce((sum, row) => sum + row.total, 0) / evaluatedRows.length).toFixed(1))
     : 0;
   const leader = evaluatedRows[0];
+  const cumulativeMonths = data.cumulative?.months ?? [];
+  const formatPeriods = (row: CumulativeRow | undefined) =>
+    (row?.periods ?? []).map((period) => `${kpiMonthLabel(period.month)}: ${period.total ?? "—"}`).join("\n");
 
   if (loading) {
     return <main className="dashboard-shell"><div className="page-loading"><Skeleton className="h-20 w-full" /><Skeleton className="h-40 w-full" /><Skeleton className="h-96 w-full" /></div></main>;
@@ -184,8 +193,8 @@ export default function PublicDashboard() {
       </section>
 
       <section className="workspace-panel">
-        <div className="workspace-toolbar"><h3 className="panel-heading"><BarChart3 /> Muassasalar reytingi</h3><span className="toolbar-note">Jami KPI natijasi · maksimum 100 ball</span></div>
-        <Table><TableHeader><TableRow><TableHead className="rank-col">#</TableHead><TableHead>Muassasa</TableHead><TableHead className="public-responsible-head">Mas’ul shaxs</TableHead>{commissions.map((commission) => <TableHead key={commission.id} className="score-col">{commission.short}</TableHead>)}<TableHead className="total-col">Jami KPI</TableHead><TableHead>Holat</TableHead></TableRow></TableHeader><TableBody>{ranking.map((row, index) => { const status = resultLabel(row.total, row.evaluated); return <TableRow key={row.institution.id}><TableCell className="rank-col"><span className="rank-number">{index + 1}</span></TableCell><TableCell className="institution-cell"><strong>{row.institution.name}</strong><span>{row.institution.district} · {row.institution.type} · {row.applicableCount} mezon</span></TableCell><TableCell className="public-responsible-cell">{row.institution.responsibleName || row.institution.responsiblePhone ? <><strong>{row.institution.responsibleName || "—"}</strong>{row.institution.responsiblePhone ? <a href={`tel:${row.institution.responsiblePhone.replace(/\s+/g, "")}`}>{row.institution.responsiblePhone}</a> : <span>Telefon kiritilmagan</span>}</> : <span className="public-responsible-empty">Belgilanmagan</span>}</TableCell>{commissions.map((commission) => <TableCell key={commission.id} className="score-col">{row.excludedDirections.includes(commission.id) ? <strong>N/A</strong> : <><strong>{row.parts[commission.id]}</strong><span>/{getCommissionMaxScore(commission.id)}</span></>}</TableCell>)}<TableCell className="total-col"><strong>{row.total}</strong><span>/100</span></TableCell><TableCell><span className={`status-pill ${status.className}`}>{status.label}</span></TableCell></TableRow>; })}</TableBody></Table>
+        <div className="workspace-toolbar"><h3 className="panel-heading"><BarChart3 /> Muassasalar reytingi</h3><span className="toolbar-note">Olingan ball — yo‘nalishlar ballari yig‘indisi · Jami KPI — 100 ballik natija · Barcha oylar jami — {cumulativeMonths.length} oy KPI natijalari yig‘indisi</span></div>
+        <Table><TableHeader><TableRow><TableHead className="rank-col">#</TableHead><TableHead>Muassasa</TableHead><TableHead className="public-responsible-head">Mas’ul shaxs</TableHead>{commissions.map((commission) => <TableHead key={commission.id} className="score-col">{commission.short}</TableHead>)}<TableHead className="total-col">Olingan ball</TableHead><TableHead className="total-col">Jami KPI</TableHead><TableHead className="total-col">Barcha oylar jami</TableHead><TableHead>Holat</TableHead></TableRow></TableHeader><TableBody>{ranking.map((row, index) => { const status = resultLabel(row.total, row.evaluated); return <TableRow key={row.institution.id}><TableCell className="rank-col"><span className="rank-number">{index + 1}</span></TableCell><TableCell className="institution-cell"><strong>{row.institution.name}</strong><span>{row.institution.district} · {row.institution.type} · {row.applicableCount} mezon</span></TableCell><TableCell className="public-responsible-cell">{row.institution.responsibleName || row.institution.responsiblePhone ? <><strong>{row.institution.responsibleName || "—"}</strong>{row.institution.responsiblePhone ? <a href={`tel:${row.institution.responsiblePhone.replace(/\s+/g, "")}`}>{row.institution.responsiblePhone}</a> : <span>Telefon kiritilmagan</span>}</> : <span className="public-responsible-empty">Belgilanmagan</span>}</TableCell>{commissions.map((commission) => <TableCell key={commission.id} className="score-col">{row.excludedDirections.includes(commission.id) ? <strong>N/A</strong> : <><strong>{row.parts[commission.id]}</strong><span>/{getCommissionMaxScore(commission.id)}</span></>}</TableCell>)}<TableCell className="total-col" title="Yo‘nalishlar bo‘yicha olingan ballar yig‘indisi"><strong>{row.rawTotal}</strong><span>/{row.applicableMaximum}</span></TableCell><TableCell className="total-col"><strong>{row.total}</strong><span>/100</span></TableCell><TableCell className="total-col" title={formatPeriods(row.cumulative)}>{row.cumulative?.sum != null ? <><strong>{row.cumulative.sum}</strong><span>/{row.cumulative.monthsCount * 100}</span><small style={{ display: "block", color: "#7b8794", fontSize: 10 }}>{row.cumulative.monthsCount} oy · o‘rt. {row.cumulative.average}</small></> : <span>—</span>}</TableCell><TableCell><span className={`status-pill ${status.className}`}>{status.label}</span></TableCell></TableRow>; })}</TableBody></Table>
       </section>
 
       <footer className="site-footer"><span>Umumiy Dashboard · 60 kunlik strategik dastur</span><span>Baholash, izoh va fayllar himoyalangan kabinetlarda</span></footer>

@@ -1,12 +1,66 @@
-import { criteria, defaultInstitutions } from "@/lib/kpi-data";
+import { criteria, defaultInstitutions, type CommissionKey } from "@/lib/kpi-data";
 import { getKpiDatabase } from "@/lib/netlify-db";
 import { sessionDigest, sessionTokenFromRequest } from "@/lib/server-auth";
 import { ensureApplicabilityTable } from "@/lib/institution-applicability";
+import { getMonthOverride, KPI_MONTH_OVERRIDES } from "@/lib/kpi-month-overrides";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type PeriodMode = "daily" | "monthly";
+
+const COMMISSION_MAX: Record<CommissionKey, number> = { ijro: 10.6, birlamchi: 27.3, statsionar: 19.7, raqam: 22.7, moliya: 19.7 };
+const COMMISSION_KEYS = Object.keys(COMMISSION_MAX) as CommissionKey[];
+const CRITERIA_BY_COMMISSION = Object.fromEntries(
+  COMMISSION_KEYS.map((key) => [key, criteria.filter((item) => item.commission === key).map((item) => item.id)]),
+) as Record<CommissionKey, string[]>;
+
+function commissionPoints(raw: number, key: CommissionKey) {
+  const count = CRITERIA_BY_COMMISSION[key].length;
+  if (!count) return 0;
+  const value = Number(((raw / (count * 2)) * COMMISSION_MAX[key]).toFixed(1));
+  return Math.max(0, Math.min(COMMISSION_MAX[key], value));
+}
+
+// Barcha oylar bo'yicha jami: har oy uchun so'nggi saqlangan baho (Excel "JAMI OYLAR" bilan bir xil hisob).
+function buildCumulative(
+  institutionIds: string[],
+  rows: Array<{ month: string; institutionId: string; criterionId: string; score: number }>,
+  exclusions: Array<{ institutionId: string; commission: string }>,
+  currentMonth: string,
+) {
+  const months = Array.from(new Set<string>([currentMonth, ...Object.keys(KPI_MONTH_OVERRIDES), ...rows.map((row) => row.month)]))
+    .filter((month) => /^\d{4}-\d{2}$/.test(month) && month <= currentMonth)
+    .sort();
+  const scores = new Map<string, number>(rows.map((row) => [`${row.month}|${row.institutionId}|${row.criterionId}`, row.score]));
+  const excluded = new Set<string>(exclusions.map((row) => `${row.institutionId}|${row.commission}`));
+  return {
+    months,
+    institutions: institutionIds.map((id) => {
+      const periods = months.map((month) => {
+        const override = getMonthOverride(month, id);
+        const parts = Object.fromEntries(COMMISSION_KEYS.map((key) => {
+          if (override ? override[key] === null : excluded.has(`${id}|${key}`)) return [key, null];
+          if (override) return [key, Number(override[key] || 0)];
+          const raw = CRITERIA_BY_COMMISSION[key].reduce((sum, criterionId) => sum + (scores.get(`${month}|${id}|${criterionId}`) ?? 0), 0);
+          return [key, commissionPoints(raw, key)];
+        })) as Record<CommissionKey, number | null>;
+        const assessed = Boolean(override) || criteria.some((item) => parts[item.commission] !== null && scores.has(`${month}|${id}|${item.id}`));
+        const max = COMMISSION_KEYS.reduce((sum, key) => sum + (parts[key] === null ? 0 : COMMISSION_MAX[key]), 0);
+        const total = assessed && max > 0 ? Number((COMMISSION_KEYS.reduce((sum, key) => sum + (parts[key] ?? 0), 0) / max * 100).toFixed(1)) : null;
+        return { month, total };
+      });
+      const available = periods.flatMap((period) => (period.total === null ? [] : [period.total]));
+      return {
+        institutionId: id,
+        periods,
+        monthsCount: available.length,
+        sum: available.length ? Number(available.reduce((a, b) => a + b, 0).toFixed(1)) : null,
+        average: available.length ? Number((available.reduce((a, b) => a + b, 0) / available.length).toFixed(1)) : null,
+      };
+    }),
+  };
+}
 
 function tashkentDate() {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -111,11 +165,26 @@ export async function GET(request: Request) {
     );
 
     const exclusionPromise = db.pool.query("SELECT institution_id AS \"institutionId\", commission FROM institution_commission_exclusions");
-    const [institutionResult, evaluationResult, monthResult, exclusionResult] = await Promise.all([
+    const cumulativePromise = db.pool.query(
+      `WITH source AS (
+         SELECT institution_id, criterion_id, evaluation_date, updated_at, score,
+                CASE WHEN evaluation_date < DATE '2026-10-05' THEN '2026-09' ELSE TO_CHAR(evaluation_date, 'YYYY-MM') END AS month
+           FROM daily_evaluations
+          WHERE evaluation_date <= $1::date
+       )
+       SELECT DISTINCT ON (month, institution_id, criterion_id)
+              month, institution_id AS "institutionId", criterion_id AS "criterionId",
+              LEAST(2, GREATEST(0, score))::float8 AS score
+         FROM source
+        ORDER BY month, institution_id, criterion_id, evaluation_date DESC, updated_at DESC`,
+      [currentDate],
+    );
+    const [institutionResult, evaluationResult, monthResult, exclusionResult, cumulativeResult] = await Promise.all([
       institutionPromise,
       evaluationPromise,
       monthPromise,
       exclusionPromise,
+      cumulativePromise,
     ]);
 
     const institutionMap = new Map<string, Record<string, unknown>>(
@@ -142,14 +211,30 @@ export async function GET(request: Request) {
       .sort((a, b) => b.localeCompare(a))
       .map((key) => ({ key, ...monthBounds(key) }));
 
+    const exclusions = exclusionResult.rows.map((row) => ({
+      institutionId: String(row.institutionId),
+      commission: String(row.commission),
+    }));
+    const cumulative = buildCumulative(
+      institutions.map((item) => String(item.id)),
+      cumulativeResult.rows
+        .filter((row) => validCriterionIds.has(String(row.criterionId)))
+        .map((row) => ({
+          month: String(row.month),
+          institutionId: String(row.institutionId),
+          criterionId: String(row.criterionId),
+          score: Number(row.score || 0),
+        })),
+      exclusions,
+      currentMonthKey,
+    );
+
     return Response.json(
       {
         institutions,
         evaluations,
-        exclusions: exclusionResult.rows.map((row) => ({
-          institutionId: String(row.institutionId),
-          commission: String(row.commission),
-        })),
+        exclusions,
+        cumulative,
         period,
         currentDate,
         selectedMonth,
