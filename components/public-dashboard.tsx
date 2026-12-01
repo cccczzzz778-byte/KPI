@@ -67,18 +67,6 @@ function commissionScore(commissionId: CommissionKey, institutionId: string, rou
   return Math.max(0, Math.min(maxScore, calculated));
 }
 
-// Kunlik rejim: faqat bugun baholangan mezonlar hisobga olinadi; bugun bahosi yo'q yo'nalish null.
-function dailyCommissionScore(commissionId: CommissionKey, institutionId: string, roundDay: number, evaluationMap: Map<string, number>) {
-  const scored = criteria
-    .filter((criterion) => criterion.commission === commissionId)
-    .map((item) => evaluationMap.get(`${institutionId}:${roundDay}:${item.id}`))
-    .filter((value): value is number => value !== undefined);
-  if (!scored.length) return null;
-  const maxScore = getCommissionMaxScore(commissionId);
-  const earned = scored.reduce((sum, value) => sum + value, 0);
-  return Math.max(0, Math.min(maxScore, Number(((earned / (scored.length * 2)) * maxScore).toFixed(1))));
-}
-
 function resultLabel(total: number, evaluated: boolean, period: ReportPeriod = "monthly") {
   if (!evaluated) return { label: period === "daily" ? "Bugun baholanmagan" : "Baholanmagan", className: "status-pending" };
   if (total >= 86) return { label: "A’lo", className: "status-excellent" };
@@ -136,17 +124,17 @@ export default function PublicDashboard() {
   const ranking = useMemo(() => data.institutions.map((institution) => {
     const fixedExclusions = new Set<CommissionKey>((data.exclusions ?? []).filter((item) => item.institutionId === institution.id).map((item) => item.commission));
     if (activePeriod === "daily") {
-      const daily = Object.fromEntries(
-        commissions.map((commission) => [commission.id, fixedExclusions.has(commission.id) ? null : dailyCommissionScore(commission.id, institution.id, selectedRound, evaluationMap)]),
-      ) as Record<CommissionKey, number | null>;
-      const scoredDirections = commissions.filter((commission) => !fixedExclusions.has(commission.id) && daily[commission.id] !== null);
-      const rawTotal = scoredDirections.reduce((sum, commission) => sum + (daily[commission.id] ?? 0), 0);
-      const scoredMaximum = scoredDirections.reduce((sum, commission) => sum + getCommissionMaxScore(commission.id), 0);
-      const total = scoredMaximum > 0 ? Number(((rawTotal / scoredMaximum) * 100).toFixed(1)) : 0;
-      const parts = Object.fromEntries(commissions.map((commission) => [commission.id, daily[commission.id] ?? 0])) as Record<CommissionKey, number>;
-      const pendingDirections = commissions.filter((commission) => !fixedExclusions.has(commission.id) && daily[commission.id] === null).map((commission) => commission.id);
-      const scoredCriteria = criteria.filter((criterion) => !fixedExclusions.has(criterion.commission) && evaluationMap.has(`${institution.id}:${selectedRound}:${criterion.id}`)).length;
-      return { institution, parts, total, evaluated: scoredDirections.length > 0, applicableCount: criteria.filter((criterion) => !fixedExclusions.has(criterion.commission)).length, scoredCriteria, excludedDirections: Array.from(fixedExclusions), pendingDirections };
+      // Kunlik rejim oylik bilan bir xil formula: bugun baholanmagan mezon 0 ball, faqat N/A yo'nalishlar chiqariladi.
+      const applicable = commissions.filter((commission) => !fixedExclusions.has(commission.id));
+      const parts = Object.fromEntries(
+        commissions.map((commission) => [commission.id, fixedExclusions.has(commission.id) ? 0 : commissionScore(commission.id, institution.id, selectedRound, evaluationMap)]),
+      ) as Record<CommissionKey, number>;
+      const rawTotal = applicable.reduce((sum, commission) => sum + parts[commission.id], 0);
+      const applicableMaximum = applicable.reduce((sum, commission) => sum + getCommissionMaxScore(commission.id), 0);
+      const total = applicableMaximum > 0 ? Number(((rawTotal / applicableMaximum) * 100).toFixed(1)) : 0;
+      const applicableCriteria = criteria.filter((criterion) => !fixedExclusions.has(criterion.commission));
+      const scoredCriteria = applicableCriteria.filter((criterion) => evaluationMap.has(`${institution.id}:${selectedRound}:${criterion.id}`)).length;
+      return { institution, parts, total, evaluated: scoredCriteria > 0, applicableCount: applicableCriteria.length, scoredCriteria, excludedDirections: Array.from(fixedExclusions), pendingDirections: [] as CommissionKey[] };
     }
     const override = getMonthOverride(data.selectedMonth || selectedMonth, institution.id);
     const excludedDirections = override ? new Set<CommissionKey>(commissions.filter((commission) => override[commission.id] === null).map((commission) => commission.id)) : fixedExclusions;
@@ -208,7 +196,7 @@ export default function PublicDashboard() {
           {reportPeriod === "monthly"
             ? <Select value={selectedMonth} onValueChange={setSelectedMonth}><SelectTrigger className="kpi-month-select dashboard-month-select"><SelectValue /></SelectTrigger><SelectContent>{monthOptions.map((month) => <SelectItem key={month} value={month}>{kpiMonthLabel(month)}</SelectItem>)}</SelectContent></Select>
             : <strong className="dashboard-period-readout">{kpiDayLabel(data.currentDate)} natijasi</strong>}
-          <span>{reportPeriod === "monthly" ? "Oy davomida har mezonga qo‘yilgan baholar o‘rtachasi · maksimum 100 ball" : "Faqat bugun qo‘yilgan baholar · bugun baholanmagan mezonlar hisobga kirmaydi"}</span>
+          <span>{reportPeriod === "monthly" ? "Oy davomida har mezonga qo‘yilgan baholar o‘rtachasi · maksimum 100 ball" : "Bugun qo‘yilgan baholar · bugun baholanmagan mezon 0 ball hisoblanadi · maksimum 100 ball"}</span>
         </div></div>
       </section>
 
