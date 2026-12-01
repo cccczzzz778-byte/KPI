@@ -16,9 +16,10 @@ const latestSql = /ARRAY_AGG\(LEAST\(2\s*,\s*GREATEST\(0\s*,\s*score\)\)\s+ORDER
 const averageSql = /AVG\(LEAST\(2\s*,\s*GREATEST\(0\s*,\s*score\)\)\)::float8 AS score/i;
 const summedDailySql = /SUM\(LEAST\(2\s*,\s*GREATEST\(0\s*,\s*score\)\)\)::float8 AS score/i;
 
-test("Dashboard Jami har mezonning eng so‘nggi saqlangan 0..2 ballini oladi", () => {
-  assert.match(publicRoute, latestSql);
-  assert.doesNotMatch(publicRoute, averageSql);
+test("Dashboard oylik rejimi har mezonning oy davomidagi 0..2 ballari o‘rtachasini oladi", () => {
+  assert.match(publicRoute, averageSql);
+  assert.doesNotMatch(publicRoute, latestSql);
+  assert.doesNotMatch(publicRoute, summedDailySql);
 });
 
 test("Monitoring, jamlanma va hisobotlarda ham eng so‘nggi mezon bali ishlatiladi", () => {
