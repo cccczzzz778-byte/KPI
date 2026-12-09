@@ -124,7 +124,7 @@ export async function POST(request: Request) {
       const today = String(nowResult.rows[0]?.date ?? "");
       const time = String(nowResult.rows[0]?.time ?? "");
       if (!uploadDate) throw new AccessError("Administrator BUYRUQ yuklash sanasini hali belgilamagan.");
-      if (uploadDate !== today || time < "08:00" || time > "19:00") throw new AccessError(`BUYRUQ faqat ${uploadDate} kuni soat 08:00–19:00 oralig‘ida yuklanadi.`);
+      if (uploadDate !== today || time < "08:00" || time >= "19:00") throw new AccessError(`BUYRUQ faqat ${uploadDate} kuni soat 08:00–19:00 oralig‘ida yuklanadi.`);
       submissionDate = today;
       objectKey = `institution-orders/${institutionId}/${crypto.randomUUID()}-${filename}`;
     }
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
       responsiblePhone = responsible.responsiblePhone;
       const today = String(nowResult.rows[0]?.date ?? "");
       const time = String(nowResult.rows[0]?.time ?? "");
-      if (time < "08:00" || time > "19:00") throw new AccessError("Mezon fayllari har kuni faqat 08:00–19:00 oralig‘ida yuklanadi.");
+      if (time < "08:00" || time >= "19:00") throw new AccessError("Mezon fayllari har kuni faqat 08:00–19:00 oralig‘ida yuklanadi.");
       const existing = await db.pool.query(
         `SELECT id FROM attachments WHERE institution_id = $1 AND criterion_id = $2 AND source = 'institution' AND submission_date = $3::date AND archived_at IS NULL LIMIT 1`,
         [institutionId, criterionId, today],

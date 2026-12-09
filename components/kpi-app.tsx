@@ -97,7 +97,7 @@ type AuditLog = { id: number; actorEmail: string; action: string; targetType: st
 type DashboardData = { session: Session | null; institutions: Institution[]; evaluations: Evaluation[]; dailyEvaluations: DailyEvaluation[]; attachments: Attachment[]; users: AppUser[]; auditLogs: AuditLog[]; uploadSettings: { uploadDate: string; openTime: string; closeTime: string } };
 type CommissionExclusion = { institutionId: string; commission: CommissionKey };
 
-const EMPTY_DATA: DashboardData = { session: null, institutions: [], evaluations: [], dailyEvaluations: [], attachments: [], users: [], auditLogs: [], uploadSettings: { uploadDate: "", openTime: "08:00", closeTime: "18:00" } };
+const EMPTY_DATA: DashboardData = { session: null, institutions: [], evaluations: [], dailyEvaluations: [], attachments: [], users: [], auditLogs: [], uploadSettings: { uploadDate: "", openTime: "08:00", closeTime: "19:00" } };
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
 const iconByCommission = { ijro: ClipboardCheck, birlamchi: HeartPulse, statsionar: Hospital, raqam: Database, moliya: Landmark };
 
@@ -221,7 +221,7 @@ export default function KpiApp({ mode = "monitoring" }: { mode?: PanelMode }) {
       attachments: payload.attachments ?? [],
       users: payload.users ?? [],
       auditLogs: payload.auditLogs ?? [],
-      uploadSettings: payload.uploadSettings ?? { uploadDate: "", openTime: "08:00", closeTime: "18:00" },
+      uploadSettings: payload.uploadSettings ?? { uploadDate: "", openTime: "08:00", closeTime: "19:00" },
     });
   };
 
@@ -544,13 +544,13 @@ function UploadDateCard({ settings, onSaved }: { settings: DashboardData["upload
       const response = await fetch("/api/kpi", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "set_institution_upload_date", uploadDate: value }) });
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(payload.error || "Yuklash sanasini saqlab bo‘lmadi.");
-      toast.success(value ? `BUYRUQ yuklash ${value} kuni 08:00–18:00 ochiladi.` : "BUYRUQ yuklash sanasi yopildi.");
+      toast.success(value ? `BUYRUQ yuklash ${value} kuni 08:00–19:00 ochiladi.` : "BUYRUQ yuklash sanasi yopildi.");
       onSaved();
     } catch (error) { toast.error(error instanceof Error ? error.message : "Saqlashda xatolik."); }
     finally { setSavingDate(false); }
   }
 
-  return <section className="admin-upload-window"><div><Clock3 /><div><span>FAQAT BUYRUQ UCHUN 1 KUNLIK SANA</span><strong>{settings.uploadDate || "BUYRUQ sanasi belgilanmagan"}</strong><small>Tanlangan sana faqat BUYRUQ (chora-tadbir) yuklashga tegishli: shu kuni 08:00–18:00 bir marta yuklanadi. Mezon fayllari uchun sana belgilanmaydi — ular har kuni 08:00–18:00, har bir mezonga kuniga 1 martadan yuklanadi.</small></div></div><div className="admin-upload-window-controls"><Input type="date" aria-label="Faqat BUYRUQ uchun sana" value={uploadDate} onChange={(event) => setUploadDate(event.target.value)} /><Button onClick={() => void saveDate()} disabled={savingDate}>{savingDate && <Loader2 className="animate-spin" />} BUYRUQ sanasini saqlash</Button><Button variant="outline" onClick={() => { setUploadDate(""); void saveDate(""); }}>BUYRUQ sanasini yopish</Button></div></section>;
+  return <section className="admin-upload-window"><div><Clock3 /><div><span>FAQAT BUYRUQ UCHUN 1 KUNLIK SANA</span><strong>{settings.uploadDate || "BUYRUQ sanasi belgilanmagan"}</strong><small>Tanlangan sana faqat BUYRUQ (chora-tadbir) yuklashga tegishli: shu kuni 08:00–19:00 bir marta yuklanadi. Mezon fayllari uchun sana belgilanmaydi — ular har kuni 08:00–19:00, har bir mezonga kuniga 1 martadan yuklanadi.</small></div></div><div className="admin-upload-window-controls"><Input type="date" aria-label="Faqat BUYRUQ uchun sana" value={uploadDate} onChange={(event) => setUploadDate(event.target.value)} /><Button onClick={() => void saveDate()} disabled={savingDate}>{savingDate && <Loader2 className="animate-spin" />} BUYRUQ sanasini saqlash</Button><Button variant="outline" onClick={() => { setUploadDate(""); void saveDate(""); }}>BUYRUQ sanasini yopish</Button></div></section>;
 }
 
 function AdminPanel({ data, onRefresh, onAddUser, onEditUser, onAddInstitution, onEditInstitution, onOpenEvaluation, onDeleteAttachment, selectedRound }: { data: DashboardData; onRefresh: () => void; onAddUser: () => void; onEditUser: (user: AppUser) => void; onAddInstitution: () => void; onEditInstitution: (institution: Institution) => void; onOpenEvaluation: (institution: Institution) => void; onDeleteAttachment: (id: string) => void; selectedRound: number }) {

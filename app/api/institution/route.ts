@@ -39,8 +39,8 @@ export async function GET(request: Request) {
     const uploadDate = String(settingsResult.rows[0]?.value ?? "");
     const today = String(nowResult.rows[0]?.date ?? "");
     const currentTime = String(nowResult.rows[0]?.time ?? "");
-    const orderIsOpen = Boolean(uploadDate && uploadDate === today && currentTime >= "08:00" && currentTime <= "19:00");
-    const criteriaIsOpen = Boolean(currentTime >= "08:00" && currentTime <= "19:00");
+    const orderIsOpen = Boolean(uploadDate && uploadDate === today && currentTime >= "08:00" && currentTime < "19:00");
+    const criteriaIsOpen = Boolean(currentTime >= "08:00" && currentTime < "19:00");
 
     return Response.json({
       session,
