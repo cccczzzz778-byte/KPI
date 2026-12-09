@@ -78,7 +78,7 @@ export async function GET(request: Request) {
     }
 
     const settingResult = await db.pool.query("SELECT value FROM system_settings WHERE key = 'institution_upload_date' LIMIT 1");
-    const uploadSettings = { uploadDate: String(settingResult.rows[0]?.value ?? ""), openTime: "08:00", closeTime: "18:00" };
+    const uploadSettings = { uploadDate: String(settingResult.rows[0]?.value ?? ""), openTime: "08:00", closeTime: "19:00" };
     return Response.json({ session, institutions, evaluations, dailyEvaluations, attachments, users, auditLogs, uploadSettings });
   } catch (error) {
     return accessErrorResponse(error);
