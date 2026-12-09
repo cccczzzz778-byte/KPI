@@ -96,7 +96,7 @@ export const criteria: Criterion[] = [
     "commission": "ijro",
     "title": "Fuqaro murojaatlari xonalarining belgilangan tartibda jihozlanganligi va fuqarolar uchun qulay sharoit saqlanishini nazorat qilish.",
     "detail": "2.2. Fuqaro murojaatlari xonalarining belgilangan tartibda jihozlanganligi va fuqarolar uchun qulay sharoit saqlanishini nazorat qilish.",
-    "deadline": "Har oyda 1 marta",
+    "deadline": "Haftada 1 marta",
     "source": "Mezonlar 2026-yil 25-noyabrda yangilangan"
   },
   {
@@ -104,7 +104,7 @@ export const criteria: Criterion[] = [
     "commission": "ijro",
     "title": "Fuqaro murojaatlarini tahlil qilish, qonunda belgilangan tartibda imkon qadar ijobiy hal qilish choralarini ko‘rish hamda haftalik va oylik muhokamalarni o‘tkazib borish tizimini joriy qilish.",
     "detail": "2.3. Fuqaro murojaatlarini tahlil qilish, qonunda belgilangan tartibda imkon qadar ijobiy hal qilish choralarini ko‘rish hamda haftalik va oylik muhokamalarni o‘tkazib borish tizimini joriy qilish.",
-    "deadline": "Doimiy ravishda",
+    "deadline": "Haftada 1 marta",
     "source": "60 kunlik baholovchilar va mezonlar taqsimoti"
   },
   {
