@@ -2,6 +2,7 @@ import { criteria, defaultInstitutions } from "@/lib/kpi-data";
 import { getKpiDatabase } from "@/lib/netlify-db";
 import { sessionDigest, sessionTokenFromRequest } from "@/lib/server-auth";
 import { ensureApplicabilityTable } from "@/lib/institution-applicability";
+import { monthlyScoreSql, usesBestScore } from "@/monthly-score.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -83,7 +84,7 @@ export async function GET(request: Request) {
       ? db.pool.query(
           `SELECT institution_id AS "institutionId",
                   criterion_id AS "criterionId",
-                  AVG(LEAST(2, GREATEST(0, score)))::float8 AS score
+                  ${monthlyScoreSql(selectedMonth, "average")}
              FROM daily_evaluations
             WHERE evaluation_date BETWEEN $1::date AND $2::date
             GROUP BY institution_id, criterion_id`,
@@ -155,7 +156,7 @@ export async function GET(request: Request) {
         selectedMonth,
         currentMonth: currentMonthKey,
         months,
-        accumulation: period === "monthly" ? "selected-month-criterion-average-on-100-point-scale" : "today-scored-criteria-only",
+        accumulation: period === "monthly" ? (usesBestScore(selectedMonth) ? "selected-month-criterion-best-on-100-point-scale" : "selected-month-criterion-average-on-100-point-scale") : "today-scored-criteria-only",
       },
       { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
     );
