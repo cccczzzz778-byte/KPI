@@ -2,6 +2,7 @@ import { criteria, type CommissionKey } from "@/lib/kpi-data";
 import { getMonthOverride, KPI_MONTH_OVERRIDES } from "@/lib/kpi-month-overrides";
 import { getKpiDatabase } from "@/lib/netlify-db";
 import { ensureApplicabilityTable } from "@/lib/institution-applicability";
+import { monthlyScoreSql } from "@/monthly-score.mjs";
 import { averagePeriodScores, kpiMonthKeyForDate, previousMonthKey } from "@/period-comparison.mjs";
 
 export const runtime = "nodejs";
@@ -96,11 +97,11 @@ export async function GET() {
     const [institutionsResult, currentResult, previousResult, exclusionsResult] = await Promise.all([
       db.pool.query("SELECT id,name,district,type FROM institutions WHERE active=1 ORDER BY LOWER(name)"),
       db.pool.query(
-        'SELECT institution_id AS "institutionId", criterion_id AS "criterionId", (ARRAY_AGG(LEAST(2,GREATEST(0,score)) ORDER BY evaluation_date DESC, updated_at DESC))[1]::float8 AS score FROM daily_evaluations WHERE evaluation_date BETWEEN $1::date AND $2::date GROUP BY institution_id,criterion_id',
+        'SELECT institution_id AS "institutionId", criterion_id AS "criterionId", ' + monthlyScoreSql(currentKey) + ' FROM daily_evaluations WHERE evaluation_date BETWEEN $1::date AND $2::date GROUP BY institution_id,criterion_id',
         [currentBounds.start, currentEnd],
       ),
       db.pool.query(
-        'SELECT institution_id AS "institutionId", criterion_id AS "criterionId", (ARRAY_AGG(LEAST(2,GREATEST(0,score)) ORDER BY evaluation_date DESC, updated_at DESC))[1]::float8 AS score FROM daily_evaluations WHERE evaluation_date BETWEEN $1::date AND $2::date GROUP BY institution_id,criterion_id',
+        'SELECT institution_id AS "institutionId", criterion_id AS "criterionId", ' + monthlyScoreSql(previousKey) + ' FROM daily_evaluations WHERE evaluation_date BETWEEN $1::date AND $2::date GROUP BY institution_id,criterion_id',
         [previousBounds.start, previousBounds.end],
       ),
       db.pool.query('SELECT institution_id AS "institutionId", commission FROM institution_commission_exclusions'),

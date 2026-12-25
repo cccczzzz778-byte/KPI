@@ -12,23 +12,15 @@ const periodRoute = read("app/api/reports/kpi-period/route.ts");
 const monitoringRoute = read("app/api/reports/monitoring-scores/route.ts");
 const comparisonRoute = read("app/api/period-comparison/route.ts");
 
-const latestSql = /ARRAY_AGG\(LEAST\(2\s*,\s*GREATEST\(0\s*,\s*score\)\)\s+ORDER BY evaluation_date DESC\s*,\s*updated_at DESC\)\)\[1\]::float8 AS score/i;
-const averageSql = /AVG\(LEAST\(2\s*,\s*GREATEST\(0\s*,\s*score\)\)\)::float8 AS score/i;
 const summedDailySql = /SUM\(LEAST\(2\s*,\s*GREATEST\(0\s*,\s*score\)\)\)::float8 AS score/i;
 
-test("Dashboard oylik rejimi har mezonning oy davomidagi 0..2 ballari o‘rtachasini oladi", () => {
-  assert.match(publicRoute, averageSql);
-  assert.doesNotMatch(publicRoute, latestSql);
-  assert.doesNotMatch(publicRoute, summedDailySql);
-});
-
-test("Monitoring, jamlanma va hisobotlarda ham eng so‘nggi mezon bali ishlatiladi", () => {
-  assert.match(periodRoute, latestSql);
-  assert.match(monitoringRoute, latestSql);
-  assert.match(comparisonRoute, latestSql);
-  assert.doesNotMatch(periodRoute, averageSql);
-  assert.doesNotMatch(monitoringRoute, averageSql);
-  assert.doesNotMatch(comparisonRoute, averageSql);
+test("Barcha oylik hisoblar bitta umumiy usuldan foydalanadi", () => {
+  assert.match(publicRoute, /monthlyScoreSql\(selectedMonth, "average"\)/);
+  assert.match(periodRoute, /monthlyScoreSql\(a\.end\.slice\(0,7\)\)/);
+  assert.match(monitoringRoute, /monthlyScoreSql\(selectedMonth\)/);
+  assert.match(comparisonRoute, /monthlyScoreSql\(currentKey\)/);
+  assert.match(comparisonRoute, /monthlyScoreSql\(previousKey\)/);
+  assert.match(read("components/kpi-app.tsx"), /pickMonthlyEvaluation\(/);
 });
 
 test("Jami hisobida kunlik ballar SUM qilinmaydi", () => {

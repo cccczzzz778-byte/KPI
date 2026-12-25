@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { commissions, criteria, type CommissionKey } from "@/lib/kpi-data";
 import { ensureApplicabilityTable } from "@/lib/institution-applicability";
+import { monthlyScoreSql } from "@/monthly-score.mjs";
 import { getKpiDatabase } from "@/lib/netlify-db";
 import { accessErrorResponse, AccessError, requireAppUser } from "@/lib/server-auth";
 
@@ -45,7 +46,7 @@ async function data(req:Request){
   const db=getKpiDatabase();
 
   const evaluationQuery=p==="monthly"
-    ?db.pool.query("SELECT institution_id AS \"institutionId\",criterion_id AS \"criterionId\",(ARRAY_AGG(LEAST(2,GREATEST(0,score)) ORDER BY evaluation_date DESC, updated_at DESC))[1]::float8 AS score,TRUE AS assessed FROM daily_evaluations WHERE evaluation_date BETWEEN $1::date AND $2::date AND criterion_id=ANY($3::text[]) GROUP BY institution_id,criterion_id",[a.start,a.end,ids])
+    ?db.pool.query("SELECT institution_id AS \"institutionId\",criterion_id AS \"criterionId\","+monthlyScoreSql(a.end.slice(0,7))+",TRUE AS assessed FROM daily_evaluations WHERE evaluation_date BETWEEN $1::date AND $2::date AND criterion_id=ANY($3::text[]) GROUP BY institution_id,criterion_id",[a.start,a.end,ids])
     :db.pool.query("WITH ds AS (SELECT generate_series($1::date,$2::date,'1 day')::date d), base AS (SELECT i.id,c.cid,ds.d,(SELECT de.score FROM daily_evaluations de WHERE de.institution_id=i.id AND de.criterion_id=c.cid AND de.evaluation_date<=ds.d ORDER BY de.evaluation_date DESC,de.updated_at DESC LIMIT 1) score FROM institutions i CROSS JOIN unnest($3::text[]) c(cid) CROSS JOIN ds WHERE i.active=1) SELECT id AS \"institutionId\",cid AS \"criterionId\",AVG(COALESCE(score,0))::float8 AS score,BOOL_OR(score IS NOT NULL) AS assessed FROM base GROUP BY id,cid",[a.start,a.end,ids]);
 
   const [ir,er,fr,xr]=await Promise.all([

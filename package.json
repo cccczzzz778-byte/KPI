@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "node --test tests/period-comparison.test.mjs tests/period-comparison-ui-contract.test.mjs tests/monthly-monitoring-export.test.mjs tests/monitoring-jami-formula.test.mjs tests/jami-consistency.test.mjs && next build",
+    "build": "node --test tests/period-comparison.test.mjs tests/period-comparison-ui-contract.test.mjs tests/monthly-monitoring-export.test.mjs tests/monitoring-jami-formula.test.mjs tests/jami-consistency.test.mjs tests/monthly-score.test.mjs && next build",
     "start": "next start",
     "test": "node --test tests/*.test.mjs",
     "lint": "eslint .",
