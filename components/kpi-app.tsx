@@ -1,5 +1,6 @@
 "use client";
 import PeriodComparisonPanel from "@/components/period-comparison-panel";
+import { pickMonthlyEvaluation } from "@/monthly-score.mjs";
 import KpiExcelExport from "@/components/kpi-excel-export";
 import AdminDashboardOverview from "@/components/admin-dashboard-overview";
 import AdminSystemControl from "@/components/admin-system-control";
@@ -279,8 +280,7 @@ export default function KpiApp({ mode = "monitoring" }: { mode?: PanelMode }) {
     data.dailyEvaluations.forEach((item) => {
       if(item.evaluationDate<bounds.start||item.evaluationDate>bounds.end)return;
       const key = `${item.institutionId}:${item.criterionId}`;
-      const current = grouped.get(key);
-      if (!current || item.evaluationDate > current.evaluationDate || (item.evaluationDate === current.evaluationDate && item.updatedAt > current.updatedAt)) grouped.set(key, item);
+      grouped.set(key, pickMonthlyEvaluation(grouped.get(key), item, selectedKpiMonth));
     });
     return new Map(Array.from(grouped.entries()).map(([key, value]) => [key, Math.max(0, Math.min(2, Number(value.score) || 0))]));
   }, [data.dailyEvaluations, selectedKpiMonth]);

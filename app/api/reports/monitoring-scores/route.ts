@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { commissions, criteria, type CommissionKey } from "@/lib/kpi-data";
 import { ensureApplicabilityTable } from "@/lib/institution-applicability";
+import { BEST_SCORE_FROM_MONTH, monthlyScoreSql, usesBestScore } from "@/monthly-score.mjs";
 import { getKpiDatabase } from "@/lib/netlify-db";
 import { getMonthOverride, KPI_MONTH_OVERRIDES } from "@/lib/kpi-month-overrides";
 import { AccessError, accessErrorResponse, requireAppUser } from "@/lib/server-auth";
@@ -104,7 +105,7 @@ async function allMonthsWorkbook(currentDate:string){
         CASE WHEN evaluation_date < DATE '2026-10-05' THEN '2026-09' ELSE TO_CHAR(evaluation_date,'YYYY-MM') END AS month
       FROM daily_evaluations WHERE evaluation_date <= $1::date
     ) SELECT DISTINCT ON (month,institution_id,criterion_id) month,institution_id AS "institutionId",criterion_id AS "criterionId",LEAST(2,GREATEST(0,score))::float8 AS score
-      FROM source ORDER BY month,institution_id,criterion_id,evaluation_date DESC,updated_at DESC`,[currentDate]),
+      FROM source ORDER BY month,institution_id,criterion_id,CASE WHEN month >= $2 THEN LEAST(2,GREATEST(0,score)) END DESC NULLS LAST,evaluation_date DESC,updated_at DESC`,[currentDate,BEST_SCORE_FROM_MONTH]),
     db.pool.query('SELECT institution_id AS "institutionId",commission FROM institution_commission_exclusions'),
   ]);
   const months=Array.from(new Set<string>([currentDate.slice(0,7),...Object.keys(KPI_MONTH_OVERRIDES),...er.rows.map(r=>String(r.month))])).filter(m=>/^\d{4}-\d{2}$/.test(m)&&m<=currentDate.slice(0,7)).sort();
@@ -131,7 +132,7 @@ async function allMonthsWorkbook(currentDate:string){
     const available=periods.flatMap(p=>p.total===null?[]:[p.total]);
     return {id,name:String(i.name),district:String(i.district||""),periods,average:available.length?Number((available.reduce((a,b)=>a+b,0)/available.length).toFixed(1)):null,sum:available.length?Number(available.reduce((a,b)=>a+b,0).toFixed(1)):null};
   }).sort((a,b)=>Number(b.average!==null)-Number(a.average!==null)||(b.average??0)-(a.average??0)||a.name.localeCompare(b.name,"uz"));
-  const label="Har oy uchun so‘nggi saqlangan baho; N/A — tatbiq etilmaydi; — baho mavjud emas.";
+  const label="2026-12 dan har mezonning oydagi eng yuqori bahosi, undan oldin so‘nggi saqlangan baho; N/A — tatbiq etilmaydi; — baho mavjud emas.";
   summary.getCell(1,1).value="BUXORO KPI — BARCHA OYLAR JAMI";
   summary.getCell(2,1).value=label;
   summary.getRow(4).values=["№","Muassasa","Hudud",...months,"Jami ball","O‘rtacha /100"];
@@ -195,7 +196,7 @@ export async function GET(request:Request){
       db.pool.query("SELECT id,name,district,type FROM institutions WHERE active=1 ORDER BY LOWER(name)"),
       db.pool.query(
         selectedMonth
-          ?"SELECT institution_id AS \"institutionId\", criterion_id AS \"criterionId\", (ARRAY_AGG(LEAST(2,GREATEST(0,score)) ORDER BY evaluation_date DESC, updated_at DESC))[1]::float8 AS score FROM daily_evaluations WHERE evaluation_date BETWEEN $1::date AND $2::date GROUP BY institution_id,criterion_id"
+          ?"SELECT institution_id AS \"institutionId\", criterion_id AS \"criterionId\", "+monthlyScoreSql(selectedMonth)+" FROM daily_evaluations WHERE evaluation_date BETWEEN $1::date AND $2::date GROUP BY institution_id,criterion_id"
           :"SELECT institution_id AS \"institutionId\", criterion_id AS \"criterionId\", (ARRAY_AGG(LEAST(2,GREATEST(0,score)) ORDER BY evaluation_date DESC, updated_at DESC))[1]::float8 AS score FROM daily_evaluations WHERE evaluation_date <= $1::date GROUP BY institution_id,criterion_id",
         selectedMonth?[periodStart,periodEnd]:[currentDate],
       ),
@@ -253,7 +254,7 @@ export async function GET(request:Request){
     workbook.creator="Buxoro SSB KPI";
     workbook.created=new Date();
 
-    const subtitle=selectedMonth?"Hisobot oyi: "+selectedMonth+" · Davr: "+periodStart+" — "+periodEnd+" · Oylik baholar o‘rtachasi · N/A yo‘nalishlar hisobdan chiqarilgan · Jami maksimum 100 ball":"Holat sanasi: "+currentDate+" · Shu vaqtgacha saqlangan baholar o‘rtachasi · N/A yo‘nalishlar hisobdan chiqarilgan · Jami maksimum 100 ball";
+    const subtitle=selectedMonth?"Hisobot oyi: "+selectedMonth+" · Davr: "+periodStart+" — "+periodEnd+" · "+(usesBestScore(selectedMonth)?"Har mezonning oy davomidagi eng yuqori bahosi":"Har mezonning oydagi so‘nggi bahosi")+" · N/A yo‘nalishlar hisobdan chiqarilgan · Jami maksimum 100 ball":"Holat sanasi: "+currentDate+" · Har mezonning so‘nggi saqlangan bahosi · N/A yo‘nalishlar hisobdan chiqarilgan · Jami maksimum 100 ball";
 
     for(const key of KEYS){
       const sheet=workbook.addWorksheet(SHEET_NAMES[key]);

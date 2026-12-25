@@ -1,5 +1,6 @@
 "use client";
 import PeriodComparisonPanel from "@/components/period-comparison-panel";
+import { usesBestScore } from "@/monthly-score.mjs";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -196,7 +197,7 @@ export default function PublicDashboard() {
           {reportPeriod === "monthly"
             ? <Select value={selectedMonth} onValueChange={setSelectedMonth}><SelectTrigger className="kpi-month-select dashboard-month-select"><SelectValue /></SelectTrigger><SelectContent>{monthOptions.map((month) => <SelectItem key={month} value={month}>{kpiMonthLabel(month)}</SelectItem>)}</SelectContent></Select>
             : <strong className="dashboard-period-readout">{kpiDayLabel(data.currentDate)} natijasi</strong>}
-          <span>{reportPeriod === "monthly" ? "Oy davomida har mezonga qo‘yilgan baholar o‘rtachasi · maksimum 100 ball" : "Bugun qo‘yilgan baholar · bugun baholanmagan mezon 0 ball hisoblanadi · maksimum 100 ball"}</span>
+          <span>{reportPeriod === "monthly" ? (usesBestScore(selectedMonth) ? "Har mezonning oy davomidagi eng yuqori bahosi · maksimum 100 ball" : "Oy davomida har mezonga qo‘yilgan baholar o‘rtachasi · maksimum 100 ball") : "Bugun qo‘yilgan baholar · bugun baholanmagan mezon 0 ball hisoblanadi · maksimum 100 ball"}</span>
         </div></div>
       </section>
 
@@ -215,7 +216,7 @@ export default function PublicDashboard() {
       </section>
 
       <section className="workspace-panel">
-        <div className="workspace-toolbar"><h3 className="panel-heading"><BarChart3 /> Muassasalar reytingi</h3><span className="toolbar-note">{activePeriod === "daily" ? `Kunlik natija · ${kpiDayLabel(data.currentDate)} · maksimum 100 ball` : `Oylik o‘rtacha natija · ${kpiMonthLabel(selectedMonth)} · maksimum 100 ball`}</span></div>
+        <div className="workspace-toolbar"><h3 className="panel-heading"><BarChart3 /> Muassasalar reytingi</h3><span className="toolbar-note">{activePeriod === "daily" ? `Kunlik natija · ${kpiDayLabel(data.currentDate)} · maksimum 100 ball` : `${usesBestScore(selectedMonth) ? "Oy davomidagi eng yuqori natija" : "Oylik o‘rtacha natija"} · ${kpiMonthLabel(selectedMonth)} · maksimum 100 ball`}</span></div>
         <Table><TableHeader><TableRow><TableHead className="rank-col">#</TableHead><TableHead>Muassasa</TableHead><TableHead className="public-responsible-head">Mas’ul shaxs</TableHead>{commissions.map((commission) => <TableHead key={commission.id} className="score-col">{commission.short}</TableHead>)}<TableHead className="total-col">Jami KPI</TableHead><TableHead>Holat</TableHead></TableRow></TableHeader><TableBody>{ranking.map((row, index) => { const status = resultLabel(row.total, row.evaluated, activePeriod); return <TableRow key={row.institution.id}><TableCell className="rank-col"><span className="rank-number">{index + 1}</span></TableCell><TableCell className="institution-cell"><strong>{row.institution.name}</strong><span>{row.institution.district} · {row.institution.type} · {activePeriod === "daily" ? `bugun ${row.scoredCriteria}/${row.applicableCount} mezon` : `${row.applicableCount} mezon`}</span></TableCell><TableCell className="public-responsible-cell">{row.institution.responsibleName || row.institution.responsiblePhone ? <><strong>{row.institution.responsibleName || "—"}</strong>{row.institution.responsiblePhone ? <a href={`tel:${row.institution.responsiblePhone.replace(/\s+/g, "")}`}>{row.institution.responsiblePhone}</a> : <span>Telefon kiritilmagan</span>}</> : <span className="public-responsible-empty">Belgilanmagan</span>}</TableCell>{commissions.map((commission) => <TableCell key={commission.id} className="score-col">{row.excludedDirections.includes(commission.id) ? <strong>N/A</strong> : row.pendingDirections.includes(commission.id) ? <span className="score-pending" title="Bugun baholanmagan">—</span> : <><strong>{row.parts[commission.id]}</strong><span>/{getCommissionMaxScore(commission.id)}</span></>}</TableCell>)}<TableCell className="total-col">{row.evaluated || activePeriod === "monthly" ? <><strong>{row.total}</strong><span>/100</span></> : <span className="score-pending">—</span>}</TableCell><TableCell><span className={`status-pill ${status.className}`}>{status.label}</span></TableCell></TableRow>; })}</TableBody></Table>
       </section>
 
